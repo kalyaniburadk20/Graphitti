@@ -4,6 +4,10 @@ from .answer_models import (
 )
 
 
+MAX_CITATIONS = 5
+MAX_MULTI_HOP_PATHS = MAX_CITATIONS // 2
+
+
 class AnswerSynthesizer:
 
     def synthesize(
@@ -212,41 +216,93 @@ class AnswerSynthesizer:
         # structured graph path, not from source text.
         if is_multi_hop_query:
 
-            path_results = [
+            candidate_path_results = [
                 result
                 for result in citation_results
                 if (
-                    getattr(result, "strategy", "")
-                    == "graph_multi_hop"
+                    getattr(result, "strategy", "") == "graph_multi_hop"
                     and getattr(result, "subject", None)
                     and getattr(result, "predicate", None)
                     and getattr(result, "object", None)
                 )
             ]
 
-            def path_order_key(result):
+            # Chunk IDs are citation identifiers, not path identifiers.
+            # Group by explicit path metadata; support older generated IDs
+            # and path_order-only records as compatibility fallbacks.
+            path_groups = {}
+            first_seen_path = {}
+
+            for result in candidate_path_results:
+                path_id = getattr(result, "path_id", None)
                 path_order = getattr(result, "path_order", None)
-                hop_index = getattr(result, "hop_index", None)
 
-                # New multi-hop records carry explicit path order.
-                if path_order is not None and hop_index is not None:
-                    return (
-                        0,
-                        int(path_order),
-                        int(hop_index),
-                        str(result.chunk_id),
+                if path_id is not None:
+                    group_key = ("path", str(path_id))
+                elif path_order is not None:
+                    group_key = ("order", int(path_order))
+                else:
+                    chunk_id = str(result.chunk_id)
+                    base, separator, suffix = chunk_id.rpartition("-hop-")
+                    if separator and suffix in {"1", "2"}:
+                        group_key = ("legacy", base)
+                    else:
+                        group_key = ("chunk", chunk_id)
+
+                if group_key not in path_groups:
+                    path_groups[group_key] = []
+                    first_seen_path[group_key] = len(first_seen_path)
+
+                path_groups[group_key].append(result)
+
+            def group_rank(item):
+                group_key, group_results = item
+                # Path confidence is copied onto both hop records. Using
+                # the minimum is conservative if malformed data differs.
+                path_score = min(float(result.score) for result in group_results)
+                explicit_orders = [
+                    int(result.path_order)
+                    for result in group_results
+                    if getattr(result, "path_order", None) is not None
+                ]
+                path_order = min(explicit_orders) if explicit_orders else first_seen_path[group_key]
+                return (-path_score, path_order, str(group_key))
+
+            ranked_path_groups = sorted(
+                path_groups.items(),
+                key=group_rank,
+            )
+
+            # Each two-hop path needs two citations. Keep only the
+            # strongest two paths so every generated statement can be
+            # backed by the citations returned with the answer (max 5).
+            selected_path_results = []
+
+            def hop_order(result):
+                explicit_hop = getattr(result, "hop_index", None)
+                if explicit_hop is not None:
+                    return int(explicit_hop)
+
+                chunk_id = str(result.chunk_id)
+                _, separator, suffix = chunk_id.rpartition("-hop-")
+                if separator and suffix in {"1", "2"}:
+                    return int(suffix)
+
+                return 99
+
+            for _, group_results in ranked_path_groups[:MAX_MULTI_HOP_PATHS]:
+                selected_path_results.extend(
+                    sorted(
+                        group_results,
+                        key=lambda result: (hop_order(result), str(result.chunk_id)),
                     )
-
-                # Compatibility for older persisted/test records which
-                # only have synthetic hop-1 / hop-2 chunk identifiers.
-                return (1, 0, 0, str(result.chunk_id))
-
-            path_results.sort(key=path_order_key)
+                )
 
             statements = []
             seen_triples = set()
+            cited_path_results = []
 
-            for result in path_results:
+            for result in selected_path_results:
                 subject = str(result.subject).strip()
                 predicate = str(result.predicate).strip().upper()
                 object_text = str(result.object).strip()
@@ -266,6 +322,7 @@ class AnswerSynthesizer:
                     continue
 
                 seen_triples.add(triple)
+                cited_path_results.append(result)
 
                 statements.append(
                     f"{subject} {phrase} {object_text}."
@@ -273,6 +330,9 @@ class AnswerSynthesizer:
 
             if statements:
                 answer = " ".join(statements)
+                # Citations now correspond exactly to the paths used in
+                # the answer, rather than the first five arbitrary results.
+                citation_results = cited_path_results
 
         # Generate direct relational answers from
         # matching graph claims.
@@ -332,7 +392,7 @@ class AnswerSynthesizer:
         # Preserve provenance and claim metadata
         # -------------------------------------------------
 
-        for result in citation_results[:5]:
+        for result in citation_results[:MAX_CITATIONS]:
 
             claim_id = getattr(
                 result,
