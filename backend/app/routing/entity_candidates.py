@@ -11,6 +11,8 @@ KNOWN_ENTITIES = (
     "WebSockets",
     "OAuth2",
     "JSON Schema",
+    "ORJSONResponse",
+    "Uvicorn",
 )
 
 

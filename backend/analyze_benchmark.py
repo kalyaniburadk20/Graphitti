@@ -1,3 +1,4 @@
+import argparse
 import json
 from collections import defaultdict
 from pathlib import Path
@@ -58,8 +59,8 @@ def load_json(path):
         return json.load(file)
 
 
-def load_ground_truth():
-    data = load_json(GROUND_TRUTH_PATH)
+def load_ground_truth(path=GROUND_TRUTH_PATH):
+    data = load_json(Path(path))
 
     if isinstance(data, dict):
         data = data.get(
@@ -73,8 +74,8 @@ def load_ground_truth():
     }
 
 
-def load_results():
-    return load_json(RESULTS_PATH)
+def load_results(path=RESULTS_PATH):
+    return load_json(Path(path))
 
 
 # =========================================================
@@ -404,13 +405,17 @@ def print_summary(title, summary):
 # MAIN
 # =========================================================
 
-def main():
+def main(
+    results_path=RESULTS_PATH,
+    ground_truth_path=GROUND_TRUTH_PATH,
+    output_path=OUTPUT_PATH,
+):
     print("=" * 110)
     print("GRAPHITTI BENCHMARK ANALYSIS")
     print("=" * 110)
 
-    data = load_results()
-    ground_truth = load_ground_truth()
+    data = load_results(results_path)
+    ground_truth = load_ground_truth(ground_truth_path)
 
     query_analysis = analyze_general_results(
         data,
@@ -426,8 +431,9 @@ def main():
     analysis = {
         "evaluation_method": (
             "Metrics recomputed from saved ranked chunk IDs "
-            "and benchmark_ground_truth.json; retrieval was not rerun."
+            "and benchmark ground truth; retrieval was not rerun by this analysis step."
         ),
+        "retrieval_run_metadata": data.get("_metadata", {}),
         "query_matrix": query_analysis,
         "overall_summary": overall_summary,
         "intent_summary": intent_summary,
@@ -436,8 +442,9 @@ def main():
         "multi_hop": multi_hop.get("summary", {}),
     }
 
-    OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
-    with OUTPUT_PATH.open("w", encoding="utf-8") as file:
+    output_path = Path(output_path)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with output_path.open("w", encoding="utf-8") as file:
         json.dump(
             analysis,
             file,
@@ -485,8 +492,19 @@ def main():
     print("=" * 110)
     print("ANALYSIS COMPLETE")
     print("=" * 110)
-    print(f"Saved to:\n{OUTPUT_PATH}")
+    print(f"Saved to:\n{output_path}")
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="Recompute Graphitti retrieval metrics from a saved live run."
+    )
+    parser.add_argument("--results", type=Path, default=RESULTS_PATH)
+    parser.add_argument("--ground-truth", type=Path, default=GROUND_TRUTH_PATH)
+    parser.add_argument("--output", type=Path, default=OUTPUT_PATH)
+    args = parser.parse_args()
+    main(
+        results_path=args.results,
+        ground_truth_path=args.ground_truth,
+        output_path=args.output,
+    )
