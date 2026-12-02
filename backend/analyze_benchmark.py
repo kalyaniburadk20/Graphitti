@@ -492,7 +492,7 @@ def main(
     print("=" * 110)
     print("ANALYSIS COMPLETE")
     print("=" * 110)
-    print(f"Saved to:\n{OUTPUT_PATH}")
+    print(f"Saved to:\n{output_path}")
 
 
 if __name__ == "__main__":
