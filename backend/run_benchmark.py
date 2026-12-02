@@ -360,7 +360,8 @@ def evaluate_hybrid_query(
     query = item["query"]
 
     entity_name = extract_entity(
-        query
+        query,
+        service,
     )
 
     ranked_lists = []
