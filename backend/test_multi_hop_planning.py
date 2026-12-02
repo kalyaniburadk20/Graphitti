@@ -90,6 +90,66 @@ class MultiHopPlanningTests(unittest.TestCase):
         self.assertEqual(retriever.driver.parameters["first_predicate"], "*")
         self.assertEqual(retriever.driver.parameters["second_predicate"], "*")
 
+    def test_synthesizer_limits_answer_to_paths_with_matching_citations(self):
+        def hop(
+            chunk_id,
+            path_id,
+            path_order,
+            hop_index,
+            subject,
+            predicate,
+            object_text,
+            score,
+        ):
+            return RetrievalResult(
+                chunk_id=chunk_id,
+                text=f"{subject} {predicate} {object_text}",
+                score=score,
+                source_url=f"https://example.com/{chunk_id}",
+                section_heading="Graph evidence",
+                strategy="graph_multi_hop",
+                claim_id=f"claim-{chunk_id}",
+                subject=subject,
+                predicate=predicate,
+                object=object_text,
+                confidence=score,
+                path_id=path_id,
+                path_order=path_order,
+                hop_index=hop_index,
+            )
+
+        # Input order is deliberately mixed. The low-confidence path is
+        # first, but only the two strongest paths should appear in answer
+        # text and returned citations.
+        results = [
+            hop("low-hop-1", "path-low", 0, 1, "FastAPI", "DEPENDS_ON", "LowLib", 0.70),
+            hop("mid-hop-2", "path-mid", 1, 2, "SQLAlchemy", "USES", "Pydantic", 0.82),
+            hop("high-hop-2", "path-high", 2, 2, "Starlette", "USES", "Pydantic", 0.95),
+            hop("low-hop-2", "path-low", 0, 2, "LowLib", "USES", "Pydantic", 0.70),
+            hop("mid-hop-1", "path-mid", 1, 1, "FastAPI", "DEPENDS_ON", "SQLAlchemy", 0.82),
+            hop("high-hop-1", "path-high", 2, 1, "FastAPI", "DEPENDS_ON", "Starlette", 0.95),
+        ]
+
+        answer = AnswerSynthesizer().synthesize(
+            query="How are FastAPI and Pydantic connected?",
+            results=results,
+        )
+
+        self.assertEqual(
+            answer.answer,
+            (
+                "FastAPI depends on Starlette. Starlette uses Pydantic. "
+                "FastAPI depends on SQLAlchemy. SQLAlchemy uses Pydantic."
+            ),
+        )
+        self.assertEqual(
+            [citation.chunk_id for citation in answer.citations],
+            ["high-hop-1", "high-hop-2", "mid-hop-1", "mid-hop-2"],
+        )
+        self.assertEqual(len(answer.supporting_claims), 4)
+        self.assertNotIn("LowLib", answer.answer)
+        self.assertNotIn("low-hop-1", [citation.chunk_id for citation in answer.citations])
+
     def test_synthesizer_formats_generic_graph_path_from_actual_predicates(self):
         results = [
             RetrievalResult(
