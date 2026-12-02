@@ -1,6 +1,4 @@
 import unittest
-from types import SimpleNamespace
-
 from app.agents.answer_synthesizer import AnswerSynthesizer
 from app.retrieval.retrieval_models import RetrievalResult
 from app.retrieval.rrf_fusion import RRFFusion
@@ -171,8 +169,12 @@ class RankFusionTests(unittest.TestCase):
         self.assertIn("graph", fused[0].source_strategies)
         self.assertEqual(fused[0].claim_id, "claim-shared")
         self.assertEqual(
-            service.graph.calls[0][2]["query"],
+            service.graph.calls[0][0],
             "What does FastAPI depend on?",
+        )
+        self.assertEqual(
+            service.graph.calls[0][2]["entity_name"],
+            "FastAPI",
         )
 
     def test_single_nonempty_retriever_keeps_native_strategy(self):
