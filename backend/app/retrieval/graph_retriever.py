@@ -654,6 +654,7 @@ class GraphRetriever:
         # -----------------------------------------------------
 
         unique_claims = {}
+        claims_without_id = []
 
         for claim in all_claims:
 
@@ -662,14 +663,16 @@ class GraphRetriever:
             )
 
             if claim_id:
+                unique_claims[claim_id] = claim
+            else:
+                # Preserve claims without IDs; chunk-level deduplication
+                # below can still safely select their strongest evidence.
+                claims_without_id.append(claim)
 
-                unique_claims[
-                    claim_id
-                ] = claim
-
-        claims = list(
-            unique_claims.values()
-        )
+        claims = [
+            *unique_claims.values(),
+            *claims_without_id,
+        ]
 
         # -----------------------------------------------------
         # Rank claims when a query is provided.
