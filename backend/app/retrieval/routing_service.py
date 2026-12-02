@@ -1,3 +1,4 @@
+from app.routing.entity_candidates import extract_known_entity_candidates
 from app.routing.query_router import QueryRouter
 
 from .bm25_retriever import BM25Retriever
@@ -21,35 +22,8 @@ class RoutingService:
     def _extract_entity_candidates(
         query: str,
     ) -> list[str]:
-        """
-        Temporary baseline entity extraction.
-
-        Later this will be replaced by the
-        actual NER/entity-linking query pipeline.
-        """
-
-        candidates = []
-
-        known_entities = [
-            "FastAPI",
-            "Pydantic",
-            "Starlette",
-            "OpenAPI",
-            "Swagger",
-            "HTTPX",
-            "WebSockets",
-            "OAuth2",
-            "JSON Schema",
-        ]
-
-        query_lower = query.lower()
-
-        for entity in known_entities:
-
-            if entity.lower() in query_lower:
-                candidates.append(entity)
-
-        return candidates
+        """Temporary known-entity baseline, ordered by query mention."""
+        return extract_known_entity_candidates(query)
 
     def search_with_strategies(
         self,
