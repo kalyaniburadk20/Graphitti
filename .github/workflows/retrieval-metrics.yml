@@ -34,3 +34,6 @@ jobs:
       - name: Run retrieval metric regression tests
         working-directory: backend
         run: python -m unittest test_retrieval_metrics -v
+
+      - name: Validate saved benchmark analysis
+        run: python backend/analyze_benchmark.py
