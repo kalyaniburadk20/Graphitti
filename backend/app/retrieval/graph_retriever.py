@@ -654,6 +654,7 @@ class GraphRetriever:
         # -----------------------------------------------------
 
         unique_claims = {}
+        claims_without_id = []
 
         for claim in all_claims:
 
@@ -662,14 +663,16 @@ class GraphRetriever:
             )
 
             if claim_id:
+                unique_claims[claim_id] = claim
+            else:
+                # Preserve claims without IDs; chunk-level deduplication
+                # below can still safely select their strongest evidence.
+                claims_without_id.append(claim)
 
-                unique_claims[
-                    claim_id
-                ] = claim
-
-        claims = list(
-            unique_claims.values()
-        )
+        claims = [
+            *unique_claims.values(),
+            *claims_without_id,
+        ]
 
         # -----------------------------------------------------
         # Rank claims when a query is provided.
@@ -735,7 +738,9 @@ class GraphRetriever:
 
         results = []
 
-        seen_claims = set()
+        # Claims are sorted by relevance score first, so the first
+        # claim encountered for a chunk is its strongest representation.
+        seen_chunks = set()
 
         for score, claim in scored_claims:
 
@@ -747,16 +752,13 @@ class GraphRetriever:
                 continue
 
             # -------------------------------------------------
-            # Prefer one strongest claim per chunk.
+            # Return at most one result per source chunk.
             # -------------------------------------------------
 
-            claim_id = claim.get("claim_id")
+            if chunk_id in seen_chunks:
+                continue
 
-            if claim_id and claim_id in seen_claims:
-             continue
-
-            if claim_id:
-              seen_claims.add(claim_id)
+            seen_chunks.add(chunk_id)
 
             evidence = (
                 claim.get(
