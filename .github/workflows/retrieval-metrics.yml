@@ -7,7 +7,9 @@ on:
   pull_request:
     paths:
       - "backend/app/evaluation/retrieval_metrics.py"
+      - "backend/app/retrieval/graph_retriever.py"
       - "backend/test_retrieval_metrics.py"
+      - "backend/test_graph_retriever_deduplication.py"
       - "backend/run_benchmark.py"
       - "backend/analyze_benchmark.py"
       - ".github/workflows/retrieval-metrics.yml"
@@ -28,12 +30,13 @@ jobs:
         run: |
           python -m py_compile \
             backend/app/evaluation/retrieval_metrics.py \
+            backend/app/retrieval/graph_retriever.py \
             backend/run_benchmark.py \
             backend/analyze_benchmark.py
 
       - name: Run retrieval metric regression tests
         working-directory: backend
-        run: python -m unittest test_retrieval_metrics -v
+        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication -v
 
       - name: Validate saved benchmark analysis
         run: python backend/analyze_benchmark.py
