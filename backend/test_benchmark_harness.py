@@ -1,0 +1,62 @@
+import unittest
+
+from app.retrieval.retrieval_models import RetrievalResult
+from app.retrieval.rrf_fusion import RRFFusion
+from run_benchmark import extract_entity, reciprocal_rank_fusion
+
+
+def retrieval_result(chunk_id, strategy):
+    return RetrievalResult(
+        chunk_id=chunk_id,
+        text=f"Evidence {chunk_id}",
+        score=1.0,
+        source_url="https://example.com",
+        section_heading="Section",
+        strategy=strategy,
+    )
+
+
+class FakeRoutingService:
+    def __init__(self, candidates):
+        self.candidates = candidates
+
+    def _extract_entity_candidates(self, query):
+        return self.candidates
+
+
+class BenchmarkHarnessTests(unittest.TestCase):
+    def test_benchmark_uses_same_mention_order_as_live_routing(self):
+        service = FakeRoutingService(["Pydantic", "FastAPI"])
+        self.assertEqual(
+            extract_entity("How are Pydantic and FastAPI connected?", service),
+            "Pydantic",
+        )
+
+    def test_benchmark_fusion_delegates_to_shared_rrf_implementation(self):
+        ranked_lists = [
+            [
+                retrieval_result("bm25-only", "bm25"),
+                retrieval_result("shared", "bm25"),
+            ],
+            [
+                retrieval_result("shared", "dense"),
+                retrieval_result("dense-only", "dense"),
+            ],
+        ]
+        actual = reciprocal_rank_fusion(ranked_lists, top_k=3, rrf_k=60)
+        expected = RRFFusion(k=60).fuse(ranked_lists, top_k=3)
+
+        self.assertEqual(
+            [item.chunk_id for item in actual],
+            [item.chunk_id for item in expected],
+        )
+        self.assertEqual(
+            [item.score for item in actual],
+            [item.score for item in expected],
+        )
+        self.assertEqual(actual[0].chunk_id, "shared")
+        self.assertEqual(actual[0].strategy, "hybrid_rrf")
+
+
+if __name__ == "__main__":
+    unittest.main()
