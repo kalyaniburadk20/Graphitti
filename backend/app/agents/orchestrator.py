@@ -12,6 +12,7 @@ from app.retrieval.retrieval_models import (
     RetrievalResult,
 )
 
+from .multihop_evidence import build_multi_hop_retrieval_results
 from .agent_state import AgentState
 from .evidence_checker import EvidenceChecker
 from .answer_synthesizer import AnswerSynthesizer
@@ -248,127 +249,13 @@ class GraphittiOrchestrator:
             )
         )
 
-        results = []
-
-        for index, item in enumerate(
-            raw_results
-        ):
-
-            evidence_parts = []
-
-            first_evidence = item.get(
-                "first_evidence"
-            )
-
-            second_evidence = item.get(
-                "second_evidence"
-            )
-
-            if first_evidence:
-                evidence_parts.append(
-                    first_evidence
-                )
-
-            if second_evidence:
-                evidence_parts.append(
-                    second_evidence
-                )
-
-            evidence_text = " ".join(
-                evidence_parts
-            ).strip()
-
-            first_confidence = float(
-                item.get(
-                    "first_confidence",
-                    0.0,
-                )
-                or 0.0
-            )
-
-            second_confidence = float(
-                item.get(
-                    "second_confidence",
-                    0.0,
-                )
-                or 0.0
-            )
-
-            # Conservative path confidence:
-            # weakest hop determines path confidence.
-            path_confidence = min(
-                first_confidence,
-                second_confidence,
-            )
-
-            source_url = (
-                item.get(
-                    "first_source",
-                    "",
-                )
-                or item.get(
-                    "second_source",
-                    "",
-                )
-                or ""
-            )
-
-            source = item.get("source") or first_step.entity
-            middle = item.get("middle")
-            target = item.get("target")
-
-            first_predicate = (
-                item.get("first_predicate")
-                or first_step.predicate
-            )
-            second_predicate = (
-                item.get("second_predicate")
-                or second_step.predicate
-            )
-
-            results.append(
-                RetrievalResult(
-                    chunk_id=(
-                        f"multi-hop-{state.attempts}-{index}-hop-1"
-                    ),
-                    text=(
-                        first_evidence
-                        or f"{source} {first_predicate} {middle}"
-                    ).strip(),
-                    score=path_confidence,
-                    source_url=item.get("first_source") or "",
-                    section_heading="multi_hop",
-                    strategy="graph_multi_hop",
-                    claim_id=item.get("first_claim_id"),
-                    subject=source,
-                    predicate=first_predicate,
-                    object=middle,
-                    confidence=first_confidence,
-                )
-            )
-
-            results.append(
-                RetrievalResult(
-                    chunk_id=(
-                        f"multi-hop-{state.attempts}-{index}-hop-2"
-                    ),
-                    text=(
-                        second_evidence
-                        or f"{middle} {second_predicate} {target}"
-                    ).strip(),
-                    score=path_confidence,
-                    source_url=item.get("second_source") or "",
-                    section_heading="multi_hop",
-                    strategy="graph_multi_hop",
-                    claim_id=item.get("second_claim_id"),
-                    subject=middle,
-                    predicate=second_predicate,
-                    object=target,
-                    confidence=second_confidence,
-                )
-            )
-
-        return results
+        return build_multi_hop_retrieval_results(
+            raw_results,
+            attempt=state.attempts,
+            source_entity=first_step.entity,
+            first_predicate=first_step.predicate,
+            second_predicate=second_step.predicate,
+        )
 
     # =========================================================
     # MAIN RUN
