@@ -66,6 +66,9 @@ def build_multi_hop_retrieval_results(
                 predicate=resolved_first_predicate,
                 object=middle,
                 confidence=first_confidence,
+                path_id=f"multi-hop-{attempt}-{index}",
+                path_order=index,
+                hop_index=1,
             )
         )
 
@@ -85,6 +88,9 @@ def build_multi_hop_retrieval_results(
                 predicate=resolved_second_predicate,
                 object=target,
                 confidence=second_confidence,
+                path_id=f"multi-hop-{attempt}-{index}",
+                path_order=index,
+                hop_index=2,
             )
         )
 
