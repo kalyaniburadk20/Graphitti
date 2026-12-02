@@ -735,7 +735,9 @@ class GraphRetriever:
 
         results = []
 
-        seen_claims = set()
+        # Claims are sorted by relevance score first, so the first
+        # claim encountered for a chunk is its strongest representation.
+        seen_chunks = set()
 
         for score, claim in scored_claims:
 
@@ -747,16 +749,13 @@ class GraphRetriever:
                 continue
 
             # -------------------------------------------------
-            # Prefer one strongest claim per chunk.
+            # Return at most one result per source chunk.
             # -------------------------------------------------
 
-            claim_id = claim.get("claim_id")
+            if chunk_id in seen_chunks:
+                continue
 
-            if claim_id and claim_id in seen_claims:
-             continue
-
-            if claim_id:
-              seen_claims.add(claim_id)
+            seen_chunks.add(chunk_id)
 
             evidence = (
                 claim.get(
