@@ -878,6 +878,12 @@ class GraphRetriever:
                 claim_id: r2.claim_id
             })
 
+        OPTIONAL MATCH
+            (claim1)-[:EXTRACTED_FROM]->(chunk1:Chunk)
+
+        OPTIONAL MATCH
+            (claim2)-[:EXTRACTED_FROM]->(chunk2:Chunk)
+
         RETURN
             source.name AS source,
 
@@ -891,6 +897,9 @@ class GraphRetriever:
 
             claim1.claim_id AS first_claim_id,
             claim2.claim_id AS second_claim_id,
+
+            chunk1.chunk_id AS first_chunk_id,
+            chunk2.chunk_id AS second_chunk_id,
 
             claim1.source_sentence AS first_evidence,
             claim2.source_sentence AS second_evidence,

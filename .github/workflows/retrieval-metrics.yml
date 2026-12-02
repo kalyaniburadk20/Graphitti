@@ -10,6 +10,8 @@ on:
       - "backend/app/retrieval/graph_retriever.py"
       - "backend/app/agents/evidence_checker.py"
       - "backend/app/agents/orchestrator.py"
+      - "backend/app/agents/multihop_evidence.py"
+      - "backend/test_multihop_source_provenance.py"
       - "backend/app/agents/answer_synthesizer.py"
       - "backend/app/routing/query_planner.py"
       - "backend/app/routing/entity_candidates.py"
@@ -42,6 +44,7 @@ jobs:
             backend/app/retrieval/graph_retriever.py \
             backend/app/agents/evidence_checker.py \
             backend/app/agents/orchestrator.py \
+            backend/app/agents/multihop_evidence.py \
             backend/app/agents/answer_synthesizer.py \
             backend/app/routing/query_planner.py \
             backend/app/routing/entity_candidates.py \
@@ -54,7 +57,7 @@ jobs:
 
       - name: Run retrieval metric regression tests
         working-directory: backend
-        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication test_evidence_checker test_multi_hop_planning test_entity_candidate_order -v
+        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication test_evidence_checker test_multi_hop_planning test_entity_candidate_order test_multihop_source_provenance -v
 
       - name: Validate saved benchmark analysis
         run: python backend/analyze_benchmark.py
