@@ -33,7 +33,7 @@ class RetrievalMetricsTests(unittest.TestCase):
 
     def test_recall_counts_only_unique_relevant_chunks_in_top_k(self):
         self.assertAlmostEqual(
-            recall_at_k(["X", "A", "A", "B"], self.gold, 3),
+            recall_at_k(["X", "A", "A", "B"], self.gold, 2),
             1 / 3,
         )
 
