@@ -93,7 +93,8 @@ class MultiHopPlanningTests(unittest.TestCase):
     def test_synthesizer_formats_generic_graph_path_from_actual_predicates(self):
         results = [
             RetrievalResult(
-                chunk_id="multi-hop-1-0-hop-1",
+                # Deliberately sorts after the second hop by chunk ID.
+                chunk_id="z-real-source-chunk",
                 text="FastAPI depends on Starlette.",
                 score=0.82,
                 source_url="https://example.com/a",
@@ -104,9 +105,13 @@ class MultiHopPlanningTests(unittest.TestCase):
                 predicate="DEPENDS_ON",
                 object="Starlette",
                 confidence=0.95,
+                path_id="multi-hop-1-0",
+                path_order=0,
+                hop_index=1,
             ),
             RetrievalResult(
-                chunk_id="multi-hop-1-0-hop-2",
+                # Deliberately sorts before the first hop by chunk ID.
+                chunk_id="a-real-target-chunk",
                 text="Starlette uses Pydantic.",
                 score=0.82,
                 source_url="https://example.com/b",
@@ -117,6 +122,9 @@ class MultiHopPlanningTests(unittest.TestCase):
                 predicate="USES",
                 object="Pydantic",
                 confidence=0.82,
+                path_id="multi-hop-1-0",
+                path_order=0,
+                hop_index=2,
             ),
         ]
 
