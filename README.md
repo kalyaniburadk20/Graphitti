@@ -36,15 +36,15 @@ flowchart TD
 
 ## Technology Stack
 
-| Layer | Technologies |
-|---|---|
-| Frontend | React, TypeScript, Vite, CSS |
-| Backend | Python, FastAPI |
-| Knowledge Graph | Neo4j, Cypher |
-| Retrieval | BM25, dense embeddings, graph retrieval, RRF |
+| Layer              | Technologies                                                            |
+| ------------------ | ----------------------------------------------------------------------- |
+| Frontend           | React, TypeScript, Vite, CSS                                            |
+| Backend            | Python, FastAPI                                                         |
+| Knowledge Graph    | Neo4j, Cypher                                                           |
+| Retrieval          | BM25, dense embeddings, graph retrieval, RRF                            |
 | NLP and Extraction | Entity detection, entity linking, claim extraction, relation extraction |
-| Evaluation | Retrieval metrics, relation metrics, multi-hop tests |
-| Infrastructure | Docker, Git, GitHub |
+| Evaluation         | Retrieval metrics, relation metrics, multi-hop tests                    |
+| Infrastructure     | Docker, Git, GitHub                                                     |
 
 ## Example Queries
 
@@ -52,25 +52,19 @@ flowchart TD
 
 > What dependencies does FastAPI have?
 
-Expected answer:
-
-FastAPI depends on Pydantic and Starlette.
+Expected answer: FastAPI depends on Pydantic and Starlette.
 
 **Relationship lookup**
 
 > What does FastAPI use?
 
-Expected answer:
-
-FastAPI uses Uvicorn.
+Expected answer: FastAPI uses Uvicorn.
 
 **Multi-hop reasoning**
 
 > What does FastAPI depend on that also uses HTTPX?
 
-Expected answer:
-
-FastAPI depends on Starlette. Starlette uses HTTPX.
+Expected answer: FastAPI depends on Starlette. Starlette uses HTTPX.
 
 The application returns source evidence to support its answers.
 
@@ -85,7 +79,7 @@ The application returns source evidence to support its answers.
 
 ### 1. Clone the repository
 
-```powershell
+```
 git clone https://github.com/kalyaniburadk20/Graphitti.git
 cd Graphitti
 ```
@@ -94,7 +88,7 @@ cd Graphitti
 
 Run these commands from the project root:
 
-```powershell
+```
 python -m venv .venv
 .\.venv\Scripts\Activate.ps1
 python -m pip install --upgrade pip
@@ -105,13 +99,13 @@ pip install -r requirements.txt
 
 For a fresh local setup, run:
 
-```powershell
+```
 docker run -d --name graphitti-neo4j -p 7474:7474 -p 7687:7687 -e NEO4J_AUTH=neo4j/change_me_please -v graphitti_neo4j_data:/data neo4j:latest
 ```
 
 If you already have a container named `graphitti-neo4j`, start that container instead of creating another one:
 
-```powershell
+```
 docker start graphitti-neo4j
 ```
 
@@ -119,7 +113,7 @@ docker start graphitti-neo4j
 
 Create a `.env` file in the project root:
 
-```env
+```
 NEO4J_URI=bolt://localhost:7687
 NEO4J_USERNAME=neo4j
 NEO4J_PASSWORD=change_me_please
@@ -136,7 +130,7 @@ Graph ingestion uses local processed data artifacts. These artifacts are intenti
 
 Populate the required local processed data before running:
 
-```powershell
+```
 python backend\sync_graph.py
 ```
 
@@ -146,7 +140,7 @@ A fresh clone does not include the full local crawl and processed corpus, so gra
 
 From the project root, with the Python environment activated:
 
-```powershell
+```
 python -m uvicorn app.main:app --app-dir .\backend --reload --host 127.0.0.1 --port 8000
 ```
 
@@ -160,7 +154,7 @@ Backend URLs:
 
 Open a second terminal at the project root:
 
-```powershell
+```
 npm --prefix .\frontend install
 npm --prefix .\frontend run dev
 ```
@@ -171,14 +165,14 @@ Keep the backend, Neo4j, and frontend running while testing the dashboard.
 
 ## API Endpoints
 
-| Method | Endpoint | Purpose |
-|---|---|---|
-| GET | `/` | Backend welcome endpoint |
-| GET | `/health` | Health check |
-| GET | `/graph` | Graph snapshot and counts |
-| GET | `/benchmark` | Saved retrieval benchmark metrics |
-| POST | `/query` | Query the intelligence pipeline |
-| POST | `/crawl` | Trigger the crawler workflow |
+| Method | Endpoint     | Purpose                           |
+| ------ | ------------ | --------------------------------- |
+| GET    | `/`          | Backend welcome endpoint          |
+| GET    | `/health`    | Health check                      |
+| GET    | `/graph`     | Graph snapshot and counts         |
+| GET    | `/benchmark` | Saved retrieval benchmark metrics |
+| POST   | `/query`     | Query the intelligence pipeline   |
+| POST   | `/crawl`     | Trigger the crawler workflow      |
 
 Example request body for `POST /query`:
 
@@ -190,30 +184,52 @@ Example request body for `POST /query`:
 
 ## Benchmark Results
 
-The committed benchmark snapshot contains results from a small local evaluation set.
+Results below come from `backend/run_benchmark.py` on a small local evaluation set of **20 queries** (18 general retrieval queries and 2 multi-hop queries). Metrics are computed at the document level against labeled relevant documents.
 
-| Strategy | Recall@1 | Recall@3 | Recall@5 | MRR | Avg. latency |
-|---|---:|---:|---:|---:|---:|
-| BM25 | 61.11% | 77.78% | 94.44% | 0.7213 | 0.26 ms |
-| Dense | 44.44% | 55.56% | 72.22% | 0.5296 | 14.56 ms |
-| Graph | 33.33% | 33.33% | 33.33% | 0.3333 | 22.36 ms |
-| Hybrid RRF | 50.00% | 83.33% | 88.89% | 0.6528 | 29.51 ms |
+**Metric definitions**
 
-### Multi-Hop Evaluation
+- **Hit@k:** fraction of queries where at least one relevant document appears in the top k.
+- **Recall@k:** average fraction of a query's relevant documents found in the top k.
+- **Precision@k:** average fraction of the top k results that are relevant.
+- **MRR:** mean reciprocal rank of the first relevant result.
+- **nDCG@5:** rank-aware relevance score over the top 5 results.
 
-| Metric | Result |
-|---|---:|
-| Evaluated queries | 2 |
-| Path accuracy | 100% |
-| Average latency | 8.11 ms |
+### General retrieval (18 queries)
 
-These are saved local benchmark results, not a guarantee of general performance. The evaluation sets are small, and measured latency depends on the machine, model loading, and execution environment.
+| Strategy   | Recall@1 | Recall@3 | Recall@5 | Hit@1  | Hit@3  | Hit@5  | P@5    | nDCG@5 | MRR    | Avg. latency |
+| ---------- | -------- | -------- | -------- | ------ | ------ | ------ | ------ | ------ | ------ | ------------ |
+| BM25       | 0.5463   | 0.6481   | **0.8704** | 0.6111 | 0.7778 | **0.9444** | 0.2333 | **0.7319** | **0.7213** | 0.38 ms      |
+| Dense      | 0.3889   | 0.4630   | 0.6204   | 0.4444 | 0.5556 | 0.7222 | 0.1667 | 0.5234 | 0.5296 | 9.44 ms      |
+| Graph      | 0.2500   | 0.2778   | 0.2963   | 0.3333 | 0.3333 | 0.3889 | 0.0889 | 0.3016 | 0.3472 | 16.37 ms     |
+| Hybrid RRF | 0.4907   | **0.7130** | 0.7685   | 0.6111 | 0.7778 | 0.8889 | 0.2000 | 0.6683 | 0.6944 | 20.17 ms     |
+
+Key observations:
+
+- BM25 has the best Recall@5 (0.870 vs. 0.768 for hybrid RRF) and the lowest latency on this set.
+- Hybrid RRF has the best Recall@3 (0.713 vs. 0.648 for BM25), so BM25's advantage appears at depth 5 rather than at every cutoff.
+- The evaluation queries are largely keyword-heavy (exact library and package names), which favors lexical matching.
+- Graph retrieval alone performs poorly as a document retriever (Recall@5 of 0.296). In Graphitti, the graph is primarily used for relationship and multi-hop queries rather than document ranking.
+
+### Multi-hop evaluation (2 queries)
+
+| Metric            | Result  |
+| ----------------- | ------- |
+| Evaluated queries | 2       |
+| Path accuracy     | 100%    |
+| Average latency   | 6.51 ms |
+
+### Caveats
+
+- With 18 general queries, one query changes Hit@k by about 5.6 percentage points, so differences between strategies are not statistically established.
+- The multi-hop set contains only 2 queries, both about the same entities, so it shows the path logic works rather than measuring general multi-hop performance.
+- Latency depends on the machine, model loading, and execution environment, and varies between runs. Treat it as a relative comparison.
+- To reproduce, run `python backend\run_benchmark.py`. Results are saved to `data/benchmark/benchmark_results.json`.
 
 ## Testing
 
 From the project root, with the backend dependencies installed and Neo4j available, useful validation commands include:
 
-```powershell
+```
 python .\backend\test_graph_retrieval.py
 python .\backend\test_multi_hop.py
 python .\backend\test_orchestrator.py
@@ -221,7 +237,7 @@ python .\backend\test_orchestrator.py
 
 Build the frontend for production:
 
-```powershell
+```
 npm --prefix .\frontend run build
 ```
 
@@ -229,7 +245,7 @@ The direct dependency query, general relationship query, multi-hop API flow, orc
 
 ## Project Structure
 
-```text
+```
 Graphitti/
 ├── backend/
 │   ├── app/
@@ -257,9 +273,9 @@ Graphitti/
 
 - The graph and benchmark data in the current development environment are local snapshots.
 - Raw crawled data and processed graph-ingestion artifacts are not committed.
-- The committed benchmark sample is too small to establish general retrieval performance.
+- The benchmark sets are too small to establish general retrieval performance.
 - Production deployment, authentication, and large-scale evaluation require additional work.
 
 ## Repository
 
-GitHub: https://github.com/kalyaniburadk20/Graphitti
+GitHub: [https://github.com/kalyaniburadk20/Graphitti](https://github.com/kalyaniburadk20/Graphitti)
