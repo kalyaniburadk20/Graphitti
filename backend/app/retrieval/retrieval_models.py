@@ -18,3 +18,8 @@ class RetrievalResult:
     object: str | None = None
 
     confidence: float = 0.0
+
+    # Strategies that contributed to an RRF-fused result. The primary
+    # strategy field remains "hybrid_rrf" for fused rankings; this tuple
+    # preserves provenance such as graph-claim metadata for answer synthesis.
+    source_strategies: tuple[str, ...] = ()
