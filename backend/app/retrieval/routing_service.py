@@ -1,15 +1,18 @@
 from app.routing.entity_candidates import extract_known_entity_candidates
 from app.routing.query_router import QueryRouter
 
-from .bm25_retriever import BM25Retriever
-from .dense_retriever import DenseRetriever
-from .graph_retriever import GraphRetriever
 from .rrf_fusion import RRFFusion
 
 
 class RoutingService:
 
     def __init__(self):
+        # Import concrete backends lazily so rank-fusion logic can be
+        # tested without loading the embedding model / FAISS index.
+        from .bm25_retriever import BM25Retriever
+        from .dense_retriever import DenseRetriever
+        from .graph_retriever import GraphRetriever
+
         self.router = QueryRouter()
 
         self.bm25 = BM25Retriever()
