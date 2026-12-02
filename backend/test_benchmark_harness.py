@@ -1,8 +1,13 @@
 import unittest
+from unittest.mock import patch
 
 from app.retrieval.retrieval_models import RetrievalResult
 from app.retrieval.rrf_fusion import RRFFusion
-from run_benchmark import extract_entity, reciprocal_rank_fusion
+from run_benchmark import (
+    evaluate_hybrid_query,
+    extract_entity,
+    reciprocal_rank_fusion,
+)
 
 
 def retrieval_result(chunk_id, strategy):
@@ -30,6 +35,25 @@ class BenchmarkHarnessTests(unittest.TestCase):
         self.assertEqual(
             extract_entity("How are Pydantic and FastAPI connected?", service),
             "Pydantic",
+        )
+
+    @patch("run_benchmark.retrieve", return_value=([], 0.0))
+    def test_hybrid_benchmark_passes_service_to_entity_extraction(self, mock_retrieve):
+        service = FakeRoutingService(["FastAPI", "Starlette"])
+        item = {
+            "id": "q-test",
+            "query": "What does FastAPI depend on?",
+            "intent": "RELATIONAL",
+            "relevant_chunk_ids": [],
+        }
+
+        result = evaluate_hybrid_query(service, item)
+
+        self.assertEqual(result["strategy"], "hybrid_rrf")
+        self.assertEqual(mock_retrieve.call_count, 3)
+        self.assertEqual(
+            [call.kwargs["entity_name"] for call in mock_retrieve.call_args_list],
+            ["FastAPI", "FastAPI", "FastAPI"],
         )
 
     def test_benchmark_fusion_delegates_to_shared_rrf_implementation(self):
