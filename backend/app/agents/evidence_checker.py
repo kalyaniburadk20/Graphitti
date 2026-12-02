@@ -79,15 +79,23 @@ class EvidenceChecker:
             "graph_multi_hop",
         }:
 
+            # A multi-hop result represents an entire path. Its score is
+            # the conservative path confidence (the minimum confidence
+            # across all hops), whereas confidence stores only the
+            # individual hop's confidence for citation metadata.
+            raw_confidence = (
+                top_result.score
+                if strategy == "graph_multi_hop"
+                else getattr(
+                    top_result,
+                    "confidence",
+                    top_result.score,
+                )
+            )
+
             score = min(
                 max(
-                    float(
-                        getattr(
-                            top_result,
-                            "confidence",
-                            top_result.score,
-                        )
-                    ),
+                    float(raw_confidence),
                     0.0,
                 ),
                 1.0,

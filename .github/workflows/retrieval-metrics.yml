@@ -8,6 +8,8 @@ on:
     paths:
       - "backend/app/evaluation/retrieval_metrics.py"
       - "backend/app/retrieval/graph_retriever.py"
+      - "backend/app/agents/evidence_checker.py"
+      - "backend/test_evidence_checker.py"
       - "backend/test_retrieval_metrics.py"
       - "backend/test_graph_retriever_deduplication.py"
       - "backend/run_benchmark.py"
@@ -31,6 +33,7 @@ jobs:
           python -m py_compile \
             backend/app/evaluation/retrieval_metrics.py \
             backend/app/retrieval/graph_retriever.py \
+            backend/app/agents/evidence_checker.py \
             backend/run_benchmark.py \
             backend/analyze_benchmark.py
 
@@ -39,7 +42,7 @@ jobs:
 
       - name: Run retrieval metric regression tests
         working-directory: backend
-        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication -v
+        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication test_evidence_checker -v
 
       - name: Validate saved benchmark analysis
         run: python backend/analyze_benchmark.py
