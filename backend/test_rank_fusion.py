@@ -16,6 +16,7 @@ def result(
     predicate=None,
     object_text=None,
     confidence=0.0,
+    rrf_support_score=None,
 ):
     return RetrievalResult(
         chunk_id=chunk_id,
@@ -29,6 +30,7 @@ def result(
         predicate=predicate,
         object=object_text,
         confidence=confidence,
+        rrf_support_score=rrf_support_score,
     )
 
 
@@ -215,6 +217,7 @@ class RankFusionTests(unittest.TestCase):
             predicate="DEPENDS_ON",
             object_text="Pydantic",
             confidence=0.92,
+            rrf_support_score=0.75,
         )
         fused.source_strategies = ("bm25", "graph")
 
@@ -233,7 +236,7 @@ class RankFusionTests(unittest.TestCase):
             "claim-1",
         )
         self.assertEqual(len(answer.supporting_claims), 1)
-        self.assertEqual(answer.confidence, fused.rrf_support_score)
+        self.assertEqual(answer.confidence, 0.75)
 
 
 if __name__ == "__main__":
