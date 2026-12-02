@@ -153,10 +153,13 @@ class QueryPlanner:
                 )
             )
 
-        else:
+        elif source_entity:
 
             # -------------------------------------------------
-            # Generic bounded graph traversal
+            # Generic bounded two-hop traversal
+            #
+            # When the query specifies the entities but not the
+            # relationship types, let Neo4j resolve both predicates.
             # -------------------------------------------------
 
             steps.append(
@@ -164,6 +167,27 @@ class QueryPlanner:
                     step_id=1,
                     operation="TRAVERSE",
                     entity=source_entity,
+                    predicate="*",
+                )
+            )
+
+            steps.append(
+                QueryStep(
+                    step_id=2,
+                    operation="FILTER_PATH",
+                    predicate="*",
+                    target=target_entity,
+                )
+            )
+
+        else:
+
+            # Without a recognized source entity there is no safe
+            # graph anchor for a multi-hop traversal.
+            steps.append(
+                QueryStep(
+                    step_id=1,
+                    operation="TRAVERSE",
                 )
             )
 

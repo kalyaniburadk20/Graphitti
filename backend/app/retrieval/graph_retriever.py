@@ -851,11 +851,15 @@ class GraphRetriever:
             toLower(source.name)
                 = toLower($source_entity)
 
-            AND type(r1)
-                = $first_predicate
+            AND (
+                $first_predicate = '*'
+                OR type(r1) = $first_predicate
+            )
 
-            AND type(r2)
-                = $second_predicate
+            AND (
+                $second_predicate = '*'
+                OR type(r2) = $second_predicate
+            )
 
             AND (
                 $target_entity IS NULL

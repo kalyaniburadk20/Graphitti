@@ -90,13 +90,24 @@ class AnswerSynthesizer:
             )
         )
 
-        # Preserve the existing multi-hop behavior.
+        # Structured graph paths are authoritative evidence that this
+        # is a multi-hop answer, even when the user phrases the question
+        # as "how are these entities connected?" or "related to".
+        has_multi_hop_results = any(
+            getattr(result, "strategy", "") == "graph_multi_hop"
+            for result in unique_results
+        )
+
         is_multi_hop_query = (
-            "that also" in query_lower
+            has_multi_hop_results
+            or "that also" in query_lower
             or (
                 is_dependency_query
                 and is_usage_query
             )
+            or "connected" in query_lower
+            or "related to" in query_lower
+            or "through" in query_lower
         )
 
         requested_predicate = None
@@ -174,6 +185,11 @@ class AnswerSynthesizer:
             "VALIDATES": "validates",
             "COMPATIBLE_WITH": "is compatible with",
             "TESTED_WITH": "is tested with",
+            "REQUIRES": "requires",
+            "INCLUDES": "includes",
+            "IMPLEMENTS": "implements",
+            "REPLACES": "replaces",
+            "INTEGRATES_WITH": "integrates with",
         }
 
         # Generate multi-hop answers from the actual
