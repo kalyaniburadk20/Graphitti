@@ -26,6 +26,8 @@ on:
       - "backend/test_retrieval_metrics.py"
       - "backend/test_graph_retriever_deduplication.py"
       - "backend/run_benchmark.py"
+      - "backend/test_benchmark_harness.py"
+      - "backend/test_orchestrator_integration.py"
       - "backend/analyze_benchmark.py"
       - ".github/workflows/retrieval-metrics.yml"
 
@@ -64,7 +66,7 @@ jobs:
 
       - name: Run retrieval metric regression tests
         working-directory: backend
-        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication test_evidence_checker test_multi_hop_planning test_entity_candidate_order test_multihop_source_provenance test_rank_fusion -v
+        run: python -m unittest test_retrieval_metrics test_graph_retriever_deduplication test_evidence_checker test_multi_hop_planning test_entity_candidate_order test_multihop_source_provenance test_rank_fusion test_benchmark_harness test_orchestrator_integration -v
 
       - name: Validate saved benchmark analysis
         run: python backend/analyze_benchmark.py
