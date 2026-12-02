@@ -40,7 +40,8 @@ class HybridRetriever:
 
         if entity_name:
             graph_results = self.graph.search(
-                entity_name,
+                entity_name=entity_name,
+                query=query,
                 top_k=self.top_k_each,
             )
 

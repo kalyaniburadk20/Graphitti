@@ -118,6 +118,22 @@ class AnswerSynthesizer:
             elif is_usage_query:
                 requested_predicate = "USES"
 
+        def is_graph_claim(result):
+            strategy = getattr(result, "strategy", "")
+            source_strategies = set(
+                getattr(result, "source_strategies", ()) or ()
+            )
+            has_structured_claim = all(
+                getattr(result, field, None)
+                for field in ("subject", "predicate", "object")
+            )
+
+            return (
+                strategy == "graph"
+                or strategy == "graph_multi_hop"
+                or ("graph" in source_strategies and has_structured_claim)
+            )
+
         def evidence_priority(result):
             strategy = getattr(
                 result,
@@ -135,7 +151,7 @@ class AnswerSynthesizer:
 
             matching_relationship = (
                 requested_predicate is not None
-                and strategy == "graph"
+                and is_graph_claim(result)
                 and predicate == requested_predicate
                 and bool(subject)
                 and subject in query_lower
@@ -159,7 +175,7 @@ class AnswerSynthesizer:
                 result
                 for result in unique_results
                 if (
-                    getattr(result, "strategy", "") == "graph"
+                    is_graph_claim(result)
                     and str(
                         getattr(result, "predicate", "") or ""
                     ).strip().upper() == requested_predicate
@@ -375,9 +391,14 @@ class AnswerSynthesizer:
             query=query,
             answer=answer,
 
-            confidence=min(
-                float(best.score),
-                1.0,
+            # RRF scores encode rank aggregation, not calibrated
+            # confidence. EvidenceChecker applies the hybrid evidence
+            # sufficiency policy; do not expose a small raw RRF score as
+            # the synthesized answer's confidence value.
+            confidence=(
+                1.0
+                if getattr(best, "strategy", "") == "hybrid_rrf"
+                else min(float(best.score), 1.0)
             ),
 
             citations=citations,

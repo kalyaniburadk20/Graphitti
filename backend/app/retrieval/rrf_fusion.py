@@ -11,54 +11,112 @@ class RRFFusion:
     ):
         self.k = k
 
+    @staticmethod
+    def _representation_priority(
+        result: RetrievalResult,
+        original_rank: int,
+    ) -> tuple[int, int, int, int]:
+        """Prefer a graph-backed representation when it carries a claim."""
+        source_strategies = set(
+            getattr(result, "source_strategies", ()) or ()
+        )
+        source_strategies.add(result.strategy)
+
+        has_graph_claim = (
+            "graph" in source_strategies
+            and bool(result.claim_id)
+            and bool(result.subject)
+            and bool(result.predicate)
+            and bool(result.object)
+        )
+
+        metadata_count = sum(
+            value is not None
+            for value in (
+                result.claim_id,
+                result.subject,
+                result.predicate,
+                result.object,
+            )
+        )
+
+        return (
+            int(has_graph_claim),
+            int("graph" in source_strategies),
+            metadata_count,
+            -original_rank,
+        )
+
     def fuse(
         self,
         result_lists: list[list[RetrievalResult]],
         top_k: int = 10,
     ) -> list[RetrievalResult]:
 
+        if top_k <= 0:
+            return []
+
         scores = defaultdict(float)
-        result_by_chunk = {}
+        candidates_by_chunk = defaultdict(list)
+        first_seen_order = {}
 
         for results in result_lists:
+            # A retriever should contribute at most once per chunk. Compact
+            # the ranks after removing duplicates within that result list.
+            seen_chunks = set()
+            rank = 0
 
-            for rank, result in enumerate(
-                results,
-                start=1,
-            ):
-
+            for result in results:
                 chunk_id = result.chunk_id
 
-                scores[chunk_id] += (
-                    1.0
-                    / (self.k + rank)
-                )
+                if chunk_id in seen_chunks:
+                    continue
 
-                # Keep the best representation
-                # we've seen for this chunk.
-                if (
-                    chunk_id
-                    not in result_by_chunk
-                ):
-                    result_by_chunk[
-                        chunk_id
-                    ] = result
+                seen_chunks.add(chunk_id)
+                rank += 1
+
+                scores[chunk_id] += 1.0 / (self.k + rank)
+
+                if chunk_id not in first_seen_order:
+                    first_seen_order[chunk_id] = len(first_seen_order)
+
+                candidates_by_chunk[chunk_id].append(result)
 
         ranked_chunk_ids = sorted(
             scores,
-            key=lambda chunk_id: scores[
-                chunk_id
-            ],
-            reverse=True,
+            key=lambda chunk_id: (
+                -scores[chunk_id],
+                first_seen_order[chunk_id],
+            ),
         )
 
         fused_results = []
 
         for chunk_id in ranked_chunk_ids[:top_k]:
+            candidates = candidates_by_chunk[chunk_id]
 
-            original = result_by_chunk[
-                chunk_id
-            ]
+            # Keep structured graph claim fields when the same chunk was
+            # also found by BM25/dense. Otherwise use the first-ranked
+            # representation to retain its text and source provenance.
+            original = max(
+                enumerate(candidates),
+                key=lambda item: self._representation_priority(
+                    item[1],
+                    item[0],
+                ),
+            )[1]
+
+            source_strategies = []
+            for candidate in candidates:
+                candidate_strategies = (
+                    getattr(candidate, "source_strategies", ()) or ()
+                )
+                if not candidate_strategies:
+                    candidate_strategies = (candidate.strategy,)
+
+                for strategy in candidate_strategies:
+                    if strategy not in source_strategies:
+                        source_strategies.append(strategy)
 
             fused_results.append(
                 RetrievalResult(
@@ -66,10 +124,14 @@ class RRFFusion:
                     text=original.text,
                     score=scores[chunk_id],
                     source_url=original.source_url,
-                    section_heading=(
-                        original.section_heading
-                    ),
+                    section_heading=original.section_heading,
                     strategy="hybrid_rrf",
+                    claim_id=original.claim_id,
+                    subject=original.subject,
+                    predicate=original.predicate,
+                    object=original.object,
+                    confidence=original.confidence,
+                    source_strategies=tuple(source_strategies),
                 )
             )
 
