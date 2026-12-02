@@ -3,8 +3,14 @@ import time
 from dataclasses import replace
 from pathlib import Path
 
+from app.evaluation.retrieval_metrics import (
+    hit_at_k,
+    ndcg_at_k,
+    precision_at_k,
+    recall_at_k,
+    reciprocal_rank,
+)
 from app.retrieval.routing_service import RoutingService
-from app.retrieval.retrieval_models import RetrievalResult
 
 
 # =========================================================
@@ -197,67 +203,53 @@ def reciprocal_rank_fusion(
 # METRICS
 # =========================================================
 
-def recall_at_k(
+def calculate_retrieval_metrics(
     results,
     relevant_ids,
-    k,
 ):
-    """
-    Binary Recall@K:
-    1 if at least one relevant item
-    appears in top-k, otherwise 0.
-    """
+    """Calculate ranking metrics from a ranked RetrievalResult list."""
 
-    if not relevant_ids:
-        return None
-
-    relevant_ids = set(
-        relevant_ids
-    )
-
-    retrieved_ids = {
+    predicted_ids = [
         result.chunk_id
-        for result in results[:k]
-    }
+        for result in results
+    ]
+    gold = set(relevant_ids)
 
-    return (
-        1.0
-        if retrieved_ids.intersection(
-            relevant_ids
+    metrics = {}
+
+    for k in (1, 3, 5):
+        metrics[f"precision_at_{k}"] = precision_at_k(
+            predicted_ids,
+            gold,
+            k,
         )
-        else 0.0
+        metrics[f"recall_at_{k}"] = recall_at_k(
+            predicted_ids,
+            gold,
+            k,
+        )
+        metrics[f"hit_at_{k}"] = hit_at_k(
+            predicted_ids,
+            gold,
+            k,
+        )
+        metrics[f"ndcg_at_{k}"] = ndcg_at_k(
+            predicted_ids,
+            gold,
+            k,
+        )
+
+    metrics["mrr"] = reciprocal_rank(
+        predicted_ids,
+        gold,
     )
 
-
-def reciprocal_rank(
-    results,
-    relevant_ids,
-):
-    """
-    Reciprocal rank of the first relevant
-    result.
-    """
-
-    if not relevant_ids:
-        return None
-
-    relevant_ids = set(
-        relevant_ids
-    )
-
-    for rank, result in enumerate(
-        results,
-        start=1,
-    ):
-
-        if result.chunk_id in relevant_ids:
-
-            return 1.0 / rank
-
-    return 0.0
+    return metrics
 
 
 # =========================================================
+
+
 # MULTI-HOP PATH EVALUATION
 # =========================================================
 
@@ -414,22 +406,7 @@ def evaluate_general_query(
             }
             for result in results
         ],
-        "recall_at_1": recall_at_k(
-            results,
-            relevant_ids,
-            1,
-        ),
-        "recall_at_3": recall_at_k(
-            results,
-            relevant_ids,
-            3,
-        ),
-        "recall_at_5": recall_at_k(
-            results,
-            relevant_ids,
-            5,
-        ),
-        "mrr": reciprocal_rank(
+        **calculate_retrieval_metrics(
             results,
             relevant_ids,
         ),
@@ -549,22 +526,7 @@ def evaluate_hybrid_query(
             }
             for result in fused_results
         ],
-        "recall_at_1": recall_at_k(
-            fused_results,
-            relevant_ids,
-            1,
-        ),
-        "recall_at_3": recall_at_k(
-            fused_results,
-            relevant_ids,
-            3,
-        ),
-        "recall_at_5": recall_at_k(
-            fused_results,
-            relevant_ids,
-            5,
-        ),
-        "mrr": reciprocal_rank(
+        **calculate_retrieval_metrics(
             fused_results,
             relevant_ids,
         ),
@@ -582,68 +544,49 @@ def evaluate_hybrid_query(
 def summarize(
     query_results,
 ):
+    """Aggregate per-query ranking metrics and latency."""
 
     if not query_results:
-
-        return {
-            "num_queries": 0,
-            "avg_recall_at_1": None,
-            "avg_recall_at_3": None,
-            "avg_recall_at_5": None,
+        summary = {"num_queries": 0}
+        for metric in ("precision", "recall", "hit", "ndcg"):
+            for k in (1, 3, 5):
+                summary[f"avg_{metric}_at_{k}"] = None
+        summary.update({
             "mrr": None,
             "avg_latency_ms": None,
-        }
+        })
+        return summary
 
     summary = {
-        "num_queries": len(
-            query_results
-        ),
-        "avg_recall_at_1": round(
-            sum(
-                item["recall_at_1"]
-                for item in query_results
-            )
-            / len(query_results),
-            4,
-        ),
-        "avg_recall_at_3": round(
-            sum(
-                item["recall_at_3"]
-                for item in query_results
-            )
-            / len(query_results),
-            4,
-        ),
-        "avg_recall_at_5": round(
-            sum(
-                item["recall_at_5"]
-                for item in query_results
-            )
-            / len(query_results),
-            4,
-        ),
-        "mrr": round(
-            sum(
-                item["mrr"]
-                for item in query_results
-            )
-            / len(query_results),
-            4,
-        ),
-        "avg_latency_ms": round(
-            sum(
-                item["latency_ms"]
-                for item in query_results
-            )
-            / len(query_results),
-            2,
-        ),
+        "num_queries": len(query_results),
     }
+
+    for metric in ("precision", "recall", "hit", "ndcg"):
+        for k in (1, 3, 5):
+            key = f"{metric}_at_{k}"
+            values = [item[key] for item in query_results]
+            summary[f"avg_{key}"] = round(
+                sum(values) / len(values),
+                4,
+            )
+
+    summary["mrr"] = round(
+        sum(item["mrr"] for item in query_results)
+        / len(query_results),
+        4,
+    )
+    summary["avg_latency_ms"] = round(
+        sum(item["latency_ms"] for item in query_results)
+        / len(query_results),
+        2,
+    )
 
     return summary
 
 
 # =========================================================
+
+
 # MAIN
 # =========================================================
 
@@ -902,15 +845,16 @@ def main():
 
     header = (
         f"{'Strategy':<15}"
-        f"{'R@1':>10}"
-        f"{'R@3':>10}"
+        f"{'P@5':>10}"
         f"{'R@5':>10}"
+        f"{'Hit@5':>10}"
+        f"{'nDCG@5':>10}"
         f"{'MRR':>10}"
         f"{'Latency':>14}"
     )
 
     print(header)
-    print("-" * 69)
+    print("-" * 79)
 
     for strategy in [
         "bm25",
@@ -925,9 +869,10 @@ def main():
 
         print(
             f"{strategy:<15}"
-            f"{summary['avg_recall_at_1']:>10.4f}"
-            f"{summary['avg_recall_at_3']:>10.4f}"
+            f"{summary['avg_precision_at_5']:>10.4f}"
             f"{summary['avg_recall_at_5']:>10.4f}"
+            f"{summary['avg_hit_at_5']:>10.4f}"
+            f"{summary['avg_ndcg_at_5']:>10.4f}"
             f"{summary['mrr']:>10.4f}"
             f"{summary['avg_latency_ms']:>14.2f}"
         )

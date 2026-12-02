@@ -1,0 +1,39 @@
+name: Retrieval metrics tests
+
+on:
+  push:
+    branches:
+      - fix/retrieval-evaluation
+  pull_request:
+    paths:
+      - "backend/app/evaluation/retrieval_metrics.py"
+      - "backend/test_retrieval_metrics.py"
+      - "backend/run_benchmark.py"
+      - "backend/analyze_benchmark.py"
+      - ".github/workflows/retrieval-metrics.yml"
+
+jobs:
+  retrieval-metrics:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Compile evaluation modules
+        run: |
+          python -m py_compile \
+            backend/app/evaluation/retrieval_metrics.py \
+            backend/run_benchmark.py \
+            backend/analyze_benchmark.py
+
+      - name: Run retrieval metric regression tests
+        working-directory: backend
+        run: python -m unittest test_retrieval_metrics -v
+
+      - name: Validate saved benchmark analysis
+        run: python backend/analyze_benchmark.py
