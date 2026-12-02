@@ -37,6 +37,20 @@ class EntityCandidateOrderTests(unittest.TestCase):
             ["JSON Schema", "OAuth2"],
         )
 
+    def test_benchmark_entities_orjsonresponse_and_uvicorn_are_detected(self):
+        self.assertEqual(
+            extract_known_entity_candidates(
+                "Which library provides ORJSONResponse?"
+            ),
+            ["ORJSONResponse"],
+        )
+        self.assertEqual(
+            extract_known_entity_candidates(
+                "What server is used to serve FastAPI applications with Uvicorn?"
+            ),
+            ["FastAPI", "Uvicorn"],
+        )
+
     def test_does_not_match_inside_a_longer_identifier(self):
         self.assertEqual(
             extract_known_entity_candidates("NotFastAPIish is a sample token."),
