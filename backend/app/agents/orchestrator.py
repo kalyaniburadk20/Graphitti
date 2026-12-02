@@ -317,6 +317,15 @@ class GraphittiOrchestrator:
             middle = item.get("middle")
             target = item.get("target")
 
+            first_predicate = (
+                item.get("first_predicate")
+                or first_step.predicate
+            )
+            second_predicate = (
+                item.get("second_predicate")
+                or second_step.predicate
+            )
+
             results.append(
                 RetrievalResult(
                     chunk_id=(
@@ -324,7 +333,7 @@ class GraphittiOrchestrator:
                     ),
                     text=(
                         first_evidence
-                        or f"{source} {first_step.predicate} {middle}"
+                        or f"{source} {first_predicate} {middle}"
                     ).strip(),
                     score=path_confidence,
                     source_url=item.get("first_source") or "",
@@ -332,7 +341,7 @@ class GraphittiOrchestrator:
                     strategy="graph_multi_hop",
                     claim_id=item.get("first_claim_id"),
                     subject=source,
-                    predicate=first_step.predicate,
+                    predicate=first_predicate,
                     object=middle,
                     confidence=first_confidence,
                 )
@@ -345,7 +354,7 @@ class GraphittiOrchestrator:
                     ),
                     text=(
                         second_evidence
-                        or f"{middle} {second_step.predicate} {target}"
+                        or f"{middle} {second_predicate} {target}"
                     ).strip(),
                     score=path_confidence,
                     source_url=item.get("second_source") or "",
@@ -353,7 +362,7 @@ class GraphittiOrchestrator:
                     strategy="graph_multi_hop",
                     claim_id=item.get("second_claim_id"),
                     subject=middle,
-                    predicate=second_step.predicate,
+                    predicate=second_predicate,
                     object=target,
                     confidence=second_confidence,
                 )
