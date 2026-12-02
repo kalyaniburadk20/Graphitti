@@ -1,3 +1,4 @@
+import math
 from collections.abc import Iterable
 
 
@@ -101,6 +102,3 @@ def ndcg_at_k(
     )
 
     return dcg / idcg
-
-
-import math
