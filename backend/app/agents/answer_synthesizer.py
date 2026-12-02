@@ -406,14 +406,22 @@ class AnswerSynthesizer:
             query=query,
             answer=answer,
 
-            # RRF scores encode rank aggregation, not calibrated
-            # confidence. EvidenceChecker applies the hybrid evidence
-            # sufficiency policy; do not expose a small raw RRF score as
-            # the synthesized answer's confidence value.
+            # For fused results expose normalized rank support, not
+            # an artificial 1.0 or the raw RRF ranking score.
             confidence=(
-                1.0
-                if getattr(best, "strategy", "") == "hybrid_rrf"
-                else min(float(best.score), 1.0)
+                min(
+                    max(float(best.rrf_support_score), 0.0),
+                    1.0,
+                )
+                if (
+                    getattr(best, "strategy", "") == "hybrid_rrf"
+                    and getattr(best, "rrf_support_score", None) is not None
+                )
+                else (
+                    0.0
+                    if getattr(best, "strategy", "") == "hybrid_rrf"
+                    else min(float(best.score), 1.0)
+                )
             ),
 
             citations=citations,
