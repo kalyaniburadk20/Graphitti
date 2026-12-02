@@ -1,6 +1,8 @@
+import argparse
 import json
+import subprocess
 import time
-from dataclasses import replace
+from datetime import datetime, timezone
 from pathlib import Path
 
 from app.evaluation.retrieval_metrics import (
@@ -11,6 +13,7 @@ from app.evaluation.retrieval_metrics import (
     reciprocal_rank,
 )
 from app.retrieval.routing_service import RoutingService
+from app.retrieval.rrf_fusion import RRFFusion
 
 
 # =========================================================
@@ -55,9 +58,9 @@ GENERAL_INTENTS = {
 # LOAD GROUND TRUTH
 # =========================================================
 
-def load_ground_truth():
+def load_ground_truth(path=GROUND_TRUTH_PATH):
 
-    with GROUND_TRUTH_PATH.open(
+    with Path(path).open(
         "r",
         encoding="utf-8",
     ) as file:
@@ -69,30 +72,10 @@ def load_ground_truth():
 # ENTITY EXTRACTION
 # =========================================================
 
-KNOWN_ENTITIES = [
-    "FastAPI",
-    "Pydantic",
-    "Starlette",
-    "OpenAPI",
-    "Swagger",
-    "HTTPX",
-    "WebSockets",
-    "OAuth2",
-    "ORJSONResponse",
-    "Uvicorn",
-]
-
-
-def extract_entity(query: str):
-
-    query_lower = query.lower()
-
-    for entity in KNOWN_ENTITIES:
-
-        if entity.lower() in query_lower:
-            return entity
-
-    return None
+def extract_entity(query: str, service):
+    """Use the same mention-ordered entity detector as live query routing."""
+    candidates = service._extract_entity_candidates(query)
+    return candidates[0] if candidates else None
 
 
 # =========================================================
@@ -132,71 +115,11 @@ def reciprocal_rank_fusion(
     top_k=TOP_K,
     rrf_k=RRF_K,
 ):
-    """
-    Fuse multiple ranked RetrievalResult lists
-    using Reciprocal Rank Fusion.
-
-    score(d) = sum(
-        1 / (rrf_k + rank)
+    """Use the same RRF implementation as the live retrieval service."""
+    return RRFFusion(k=rrf_k).fuse(
+        ranked_lists,
+        top_k=top_k,
     )
-    """
-
-    fused_scores = {}
-    representative_results = {}
-
-    for results in ranked_lists:
-
-        for rank, result in enumerate(
-            results,
-            start=1,
-        ):
-
-            chunk_id = result.chunk_id
-
-            contribution = (
-                1.0
-                / (
-                    rrf_k
-                    + rank
-                )
-            )
-
-            fused_scores[chunk_id] = (
-                fused_scores.get(
-                    chunk_id,
-                    0.0,
-                )
-                + contribution
-            )
-
-            if chunk_id not in representative_results:
-                representative_results[
-                    chunk_id
-                ] = result
-
-    ranked = sorted(
-        fused_scores.items(),
-        key=lambda item: item[1],
-        reverse=True,
-    )
-
-    fused_results = []
-
-    for chunk_id, score in ranked[:top_k]:
-
-        original = representative_results[
-            chunk_id
-        ]
-
-        fused_results.append(
-            replace(
-                original,
-                score=score,
-                strategy="hybrid_rrf",
-            )
-        )
-
-    return fused_results
 
 
 # =========================================================
@@ -377,7 +300,8 @@ def evaluate_general_query(
     query = item["query"]
 
     entity_name = extract_entity(
-        query
+        query,
+        service,
     )
 
     results, latency_ms = retrieve(
@@ -590,13 +514,35 @@ def summarize(
 # MAIN
 # =========================================================
 
-def main():
+def current_git_commit() -> str | None:
+    """Return the evaluated checkout SHA when run inside a Git worktree."""
+    try:
+        completed = subprocess.run(
+            ["git", "rev-parse", "HEAD"],
+            cwd=PROJECT_ROOT,
+            check=True,
+            capture_output=True,
+            text=True,
+        )
+    except (OSError, subprocess.CalledProcessError):
+        return None
+
+    commit = completed.stdout.strip()
+    return commit or None
+
+
+def main(
+    results_path=RESULTS_PATH,
+    ground_truth_path=GROUND_TRUTH_PATH,
+):
+    run_started = time.perf_counter()
+    started_at = datetime.now(timezone.utc)
 
     print("=" * 80)
     print("GRAPHITTI RETRIEVAL ABLATION BENCHMARK")
     print("=" * 80)
 
-    benchmark = load_ground_truth()
+    benchmark = load_ground_truth(ground_truth_path)
 
     print(
         f"Loaded {len(benchmark)} benchmark queries."
@@ -822,7 +768,25 @@ def main():
     # SAVE RESULTS
     # =====================================================
 
-    with RESULTS_PATH.open(
+    results_path = Path(results_path)
+    results_path.parent.mkdir(parents=True, exist_ok=True)
+
+    all_results["_metadata"] = {
+        "run_type": "live_retrieval",
+        "started_at": started_at.isoformat(),
+        "completed_at": datetime.now(timezone.utc).isoformat(),
+        "duration_seconds": round(time.perf_counter() - run_started, 2),
+        "git_commit": current_git_commit(),
+        "ground_truth_path": str(ground_truth_path),
+        "total_queries": len(benchmark),
+        "general_queries": len(general_queries),
+        "multi_hop_queries": len(multi_hop_queries),
+        "top_k": TOP_K,
+        "rrf_k": RRF_K,
+        "rrf_implementation": "app.retrieval.rrf_fusion.RRFFusion",
+    }
+
+    with results_path.open(
         "w",
         encoding="utf-8",
     ) as file:
@@ -899,9 +863,28 @@ def main():
 
     print(
         f"Results saved to:\n"
-        f"{RESULTS_PATH}"
+        f"{results_path}"
     )
 
 
 if __name__ == "__main__":
-    main()
+    parser = argparse.ArgumentParser(
+        description="Run Graphitti's live retrieval ablation benchmark."
+    )
+    parser.add_argument(
+        "--output",
+        type=Path,
+        default=RESULTS_PATH,
+        help="Where to save live retrieval results (default: data/benchmark/benchmark_results.json).",
+    )
+    parser.add_argument(
+        "--ground-truth",
+        type=Path,
+        default=GROUND_TRUTH_PATH,
+        help="Labeled benchmark query file.",
+    )
+    args = parser.parse_args()
+    main(
+        results_path=args.output,
+        ground_truth_path=args.ground_truth,
+    )
