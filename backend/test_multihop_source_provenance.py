@@ -110,6 +110,11 @@ class MultiHopSourceProvenanceTests(unittest.TestCase):
         )
         self.assertEqual(results[0].score, 0.81)
         self.assertEqual(results[1].score, 0.81)
+        self.assertEqual(results[0].path_id, results[1].path_id)
+        self.assertEqual(results[0].path_order, 0)
+        self.assertEqual(results[1].path_order, 0)
+        self.assertEqual(results[0].hop_index, 1)
+        self.assertEqual(results[1].hop_index, 2)
 
     def test_legacy_paths_without_chunk_links_get_stable_fallback_ids(self):
         results = build_multi_hop_retrieval_results(
