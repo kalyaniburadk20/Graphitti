@@ -207,28 +207,37 @@ class EvidenceChecker:
         # -------------------------------------------------
 
         if strategy == "hybrid_rrf":
+            # RRF's raw score is a rank aggregate, not a confidence
+            # probability. Use the normalized rank-support heuristic
+            # attached by RRFFusion. Older/hand-built results without
+            # this metadata fail closed rather than receiving 1.0.
+            raw_support_score = getattr(
+                top_result,
+                "rrf_support_score",
+                None,
+            )
 
-            # RRF score is also not naturally in [0, 1].
-            # Presence of multiple supporting results is
-            # more useful for this baseline.
-            unique_chunks = {
-                result.chunk_id
-                for result in valid_results
-            }
+            score = (
+                min(max(float(raw_support_score), 0.0), 1.0)
+                if raw_support_score is not None
+                else 0.0
+            )
 
             sufficient = (
                 bool(top_text)
-                and len(unique_chunks) >= 1
+                and score >= 0.60
             )
 
             return ConfidenceResult(
-                score=1.0 if sufficient else 0.0,
+                score=score,
                 sufficient=sufficient,
                 reason=(
-                    "Hybrid retrieval returned usable evidence."
+                    "Hybrid retrieval has sufficient normalized "
+                    "cross-retriever rank support."
                     if sufficient
                     else
-                    "Hybrid retrieval returned no usable evidence."
+                    "Hybrid retrieval support is too weak or "
+                    "has no normalized rank-support metadata."
                 ),
             )
 

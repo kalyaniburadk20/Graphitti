@@ -16,6 +16,7 @@ def result(
     predicate=None,
     object_text=None,
     confidence=0.0,
+    rrf_support_score=None,
 ):
     return RetrievalResult(
         chunk_id=chunk_id,
@@ -29,6 +30,7 @@ def result(
         predicate=predicate,
         object=object_text,
         confidence=confidence,
+        rrf_support_score=rrf_support_score,
     )
 
 
@@ -64,6 +66,10 @@ class RankFusionTests(unittest.TestCase):
             fused[0].score,
             (1 / 62) + (1 / 61),
         )
+        self.assertAlmostEqual(
+            fused[0].rrf_support_score,
+            ((1 / 62) + (1 / 61)) / (2 / 61),
+        )
 
     def test_duplicate_chunk_counts_once_per_retriever_list(self):
         duplicate_list = [
@@ -84,6 +90,10 @@ class RankFusionTests(unittest.TestCase):
         self.assertAlmostEqual(
             fused[0].score,
             1 / 61,
+        )
+        self.assertAlmostEqual(
+            fused[0].rrf_support_score,
+            1.0,
         )
 
     def test_graph_claim_metadata_survives_fusion(self):
@@ -122,6 +132,7 @@ class RankFusionTests(unittest.TestCase):
         self.assertEqual(fused[0].predicate, "DEPENDS_ON")
         self.assertEqual(fused[0].object, "Pydantic")
         self.assertEqual(fused[0].confidence, 0.91)
+        self.assertAlmostEqual(fused[0].rrf_support_score, 1.0)
         self.assertEqual(
             fused[0].text,
             "FastAPI depends on Pydantic.",
@@ -206,6 +217,7 @@ class RankFusionTests(unittest.TestCase):
             predicate="DEPENDS_ON",
             object_text="Pydantic",
             confidence=0.92,
+            rrf_support_score=0.75,
         )
         fused.source_strategies = ("bm25", "graph")
 
@@ -224,7 +236,7 @@ class RankFusionTests(unittest.TestCase):
             "claim-1",
         )
         self.assertEqual(len(answer.supporting_claims), 1)
-        self.assertEqual(answer.confidence, 1.0)
+        self.assertEqual(answer.confidence, 0.75)
 
 
 if __name__ == "__main__":

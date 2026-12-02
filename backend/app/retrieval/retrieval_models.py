@@ -29,3 +29,8 @@ class RetrievalResult:
     path_id: str | None = None
     path_order: int | None = None
     hop_index: int | None = None
+
+    # Normalized reciprocal-rank support relative to rank-1 agreement
+    # across every non-empty retriever list. This is a retrieval heuristic,
+    # not a calibrated probability.
+    rrf_support_score: float | None = None

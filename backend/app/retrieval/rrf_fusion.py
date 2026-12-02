@@ -56,11 +56,23 @@ class RRFFusion:
         if top_k <= 0:
             return []
 
+        active_result_lists = [
+            results
+            for results in result_lists
+            if results
+        ]
+        if not active_result_lists:
+            return []
+
+        # Maximum possible score is attained when a chunk is ranked
+        # first by every non-empty retriever list.
+        ideal_rrf_score = len(active_result_lists) / (self.k + 1)
+
         scores = defaultdict(float)
         candidates_by_chunk = defaultdict(list)
         first_seen_order = {}
 
-        for results in result_lists:
+        for results in active_result_lists:
             # A retriever should contribute at most once per chunk. Compact
             # the ranks after removing duplicates within that result list.
             seen_chunks = set()
@@ -132,6 +144,12 @@ class RRFFusion:
                     object=original.object,
                     confidence=original.confidence,
                     source_strategies=tuple(source_strategies),
+                    # A normalized rank-agreement heuristic in [0, 1].
+                    # This is intentionally distinct from probability.
+                    rrf_support_score=min(
+                        scores[chunk_id] / ideal_rrf_score,
+                        1.0,
+                    ),
                 )
             )
 

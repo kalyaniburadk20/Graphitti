@@ -42,6 +42,50 @@ class EvidenceCheckerMultiHopTests(unittest.TestCase):
         self.assertAlmostEqual(outcome.score, 0.78)
         self.assertTrue(outcome.sufficient)
 
+    def test_hybrid_rrf_requires_normalized_cross_retriever_support(self):
+        single_source = SimpleNamespace(
+            chunk_id="single-source",
+            text="Only one retriever found this chunk.",
+            score=1 / 61,
+            strategy="hybrid_rrf",
+            source_strategies=("bm25",),
+            rrf_support_score=0.5,
+        )
+
+        outcome = self.checker.evaluate([single_source])
+
+        self.assertAlmostEqual(outcome.score, 0.5)
+        self.assertFalse(outcome.sufficient)
+        self.assertIn("too weak", outcome.reason)
+
+    def test_hybrid_rrf_accepts_strong_cross_retriever_support(self):
+        corroborated = SimpleNamespace(
+            chunk_id="shared",
+            text="Multiple retrievers ranked this chunk highly.",
+            score=(1 / 61) + (1 / 62),
+            strategy="hybrid_rrf",
+            source_strategies=("bm25", "dense"),
+            rrf_support_score=0.9919354838709677,
+        )
+
+        outcome = self.checker.evaluate([corroborated])
+
+        self.assertAlmostEqual(outcome.score, 0.9919354838709677)
+        self.assertTrue(outcome.sufficient)
+
+    def test_hybrid_rrf_without_support_metadata_fails_closed(self):
+        legacy_result = SimpleNamespace(
+            chunk_id="legacy",
+            text="Legacy fused result without support metadata.",
+            score=0.05,
+            strategy="hybrid_rrf",
+        )
+
+        outcome = self.checker.evaluate([legacy_result])
+
+        self.assertEqual(outcome.score, 0.0)
+        self.assertFalse(outcome.sufficient)
+
     def test_regular_graph_results_still_use_claim_confidence(self):
         result = SimpleNamespace(
             chunk_id="claim-chunk",
