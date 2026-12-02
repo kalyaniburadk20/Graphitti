@@ -224,9 +224,24 @@ class AnswerSynthesizer:
                 )
             ]
 
-            path_results.sort(
-                key=lambda result: str(result.chunk_id)
-            )
+            def path_order_key(result):
+                path_order = getattr(result, "path_order", None)
+                hop_index = getattr(result, "hop_index", None)
+
+                # New multi-hop records carry explicit path order.
+                if path_order is not None and hop_index is not None:
+                    return (
+                        0,
+                        int(path_order),
+                        int(hop_index),
+                        str(result.chunk_id),
+                    )
+
+                # Compatibility for older persisted/test records which
+                # only have synthetic hop-1 / hop-2 chunk identifiers.
+                return (1, 0, 0, str(result.chunk_id))
+
+            path_results.sort(key=path_order_key)
 
             statements = []
             seen_triples = set()
