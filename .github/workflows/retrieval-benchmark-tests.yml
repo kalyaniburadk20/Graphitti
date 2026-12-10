@@ -1,0 +1,27 @@
+name: Retrieval benchmark unit tests
+
+on:
+  push:
+    branches:
+      - feature/retrieval-baseline-audit
+  pull_request:
+    branches:
+      - master
+
+jobs:
+  retrieval-benchmark-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Run isolated benchmark harness tests
+        working-directory: backend
+        env:
+          PYTHONPATH: .
+        run: python -m unittest test_benchmark_harness -v
