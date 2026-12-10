@@ -154,3 +154,17 @@ The fresh run exactly reproduced the README Recall@5 for BM25 (0.8704) and Dense
 The current code provides a useful retrieval foundation, but the historical README and committed result artifacts are inconsistent, and the benchmark is not self-contained in a fresh clone. The new local run establishes a concrete pre-change reference for the current local environment: BM25 is strongest on general Recall@5 and MRR, while the three-way hybrid currently underperforms it on both.
 
 Do not tune retrieval against the README table alone. The next controlled experiment should add BM25 + dense-only RRF as a separate ablation, compare it with BM25 and the existing three-way RRF on the same query set and corpus, and retain per-query results. Before publishing the run as fully reproducible, capture the corpus file hash, Neo4j snapshot identity, Python/dependency versions, and the full JSON artifact. Do not change retrieval behavior merely to make the results match the README.
+
+## 10. BM25 + Dense-only RRF ablation implementation
+
+A separate benchmark strategy, `bm25_dense_rrf`, has been added to `backend/run_benchmark.py` on `feature/retrieval-baseline-audit`.
+
+- The new strategy independently retrieves top-5 BM25 and Dense lists and fuses them with the existing `RRFFusion` implementation.
+- It uses the same `TOP_K = 5` and `RRF_K = 60` as the existing three-way hybrid.
+- The existing `hybrid_rrf` remains BM25 + Dense + Graph; it has not been replaced.
+- The final comparison now includes BM25, Dense, Graph, BM25 + Dense RRF, and three-way Hybrid RRF.
+- Result metadata records the retriever composition of each RRF variant, and each new per-query result records its contributing retrievers.
+
+A focused unit test was added to `backend/test_benchmark_harness.py`. It verifies that `evaluate_bm25_dense_query` invokes exactly BM25 and Dense (two retrieval calls), records the new strategy name, and does not request Graph.
+
+**Validation status:** source and test changes are committed, but the Python test suite and live benchmark have not yet been executed against this feature-branch checkout. The local baseline run documented above was executed from local branch `feat/spec-compliance`, before this ablation implementation. Do not infer the new ablation's metrics until the feature branch is tested and the updated benchmark is run on the same local corpus and Neo4j database.
