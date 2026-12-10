@@ -342,19 +342,20 @@ def evaluate_general_query(
 
 
 # =========================================================
-# HYBRID QUERY EVALUATION
+# FUSED QUERY EVALUATION
 # =========================================================
 
-def evaluate_hybrid_query(
+def evaluate_fused_query(
     service,
     item,
+    strategies,
+    strategy_name,
 ):
     """
-    Run BM25 + Dense + Graph independently,
-    then fuse their ranked lists with RRF.
+    Evaluate a named RRF variant using the requested ranked retrievers.
 
-    Only general (non-multi-hop) queries
-    are evaluated here.
+    Each retriever is queried independently so the benchmark measures the
+    same top-k ranked lists before applying the shared RRF implementation.
     """
 
     query = item["query"]
@@ -368,69 +369,24 @@ def evaluate_hybrid_query(
 
     total_start = time.perf_counter()
 
-    # -----------------------------------------------------
-    # BM25
-    # -----------------------------------------------------
-
-    bm25_results, _ = retrieve(
-        service=service,
-        query=query,
-        strategy="bm25",
-        entity_name=entity_name,
-        top_k=TOP_K,
-    )
-
-    ranked_lists.append(
-        bm25_results
-    )
-
-    # -----------------------------------------------------
-    # Dense
-    # -----------------------------------------------------
-
-    dense_results, _ = retrieve(
-        service=service,
-        query=query,
-        strategy="dense",
-        entity_name=entity_name,
-        top_k=TOP_K,
-    )
-
-    ranked_lists.append(
-        dense_results
-    )
-
-    # -----------------------------------------------------
-    # Graph
-    # -----------------------------------------------------
-
-    graph_results, _ = retrieve(
-        service=service,
-        query=query,
-        strategy="graph",
-        entity_name=entity_name,
-        top_k=TOP_K,
-    )
-
-    ranked_lists.append(
-        graph_results
-    )
-
-    # -----------------------------------------------------
-    # RRF
-    # -----------------------------------------------------
-
-    fused_results = (
-        reciprocal_rank_fusion(
-            ranked_lists,
+    for retrieval_strategy in strategies:
+        results, _ = retrieve(
+            service=service,
+            query=query,
+            strategy=retrieval_strategy,
+            entity_name=entity_name,
             top_k=TOP_K,
-            rrf_k=RRF_K,
         )
+        ranked_lists.append(results)
+
+    fused_results = reciprocal_rank_fusion(
+        ranked_lists,
+        top_k=TOP_K,
+        rrf_k=RRF_K,
     )
 
     total_latency_ms = (
-        time.perf_counter()
-        - total_start
+        time.perf_counter() - total_start
     ) * 1000
 
     relevant_ids = item.get(
@@ -442,7 +398,8 @@ def evaluate_hybrid_query(
         "id": item["id"],
         "query": query,
         "intent": item["intent"],
-        "strategy": "hybrid_rrf",
+        "strategy": strategy_name,
+        "retrievers": list(strategies),
         "entity_name": entity_name,
         "retrieved": [
             {
@@ -460,6 +417,32 @@ def evaluate_hybrid_query(
             2,
         ),
     }
+
+
+def evaluate_hybrid_query(
+    service,
+    item,
+):
+    """Evaluate the existing three-way BM25 + Dense + Graph RRF strategy."""
+    return evaluate_fused_query(
+        service=service,
+        item=item,
+        strategies=["bm25", "dense", "graph"],
+        strategy_name="hybrid_rrf",
+    )
+
+
+def evaluate_bm25_dense_query(
+    service,
+    item,
+):
+    """Evaluate the BM25 + Dense RRF ablation without Graph retrieval."""
+    return evaluate_fused_query(
+        service=service,
+        item=item,
+        strategies=["bm25", "dense"],
+        strategy_name="bm25_dense_rrf",
+    )
 
 
 # =========================================================
@@ -663,6 +646,40 @@ def main(
         )
 
         # =================================================
+        # BM25 + DENSE-ONLY RRF ABLATION
+        # =================================================
+
+        print()
+        print("=" * 80)
+        print("EVALUATING: BM25 + DENSE RRF (NO GRAPH)")
+        print("=" * 80)
+
+        bm25_dense_results = []
+
+        for item in general_queries:
+            result = evaluate_bm25_dense_query(
+                service=service,
+                item=item,
+            )
+            bm25_dense_results.append(result)
+
+        bm25_dense_summary = summarize(
+            bm25_dense_results
+        )
+
+        all_results["bm25_dense_rrf"] = {
+            "summary": bm25_dense_summary,
+            "queries": bm25_dense_results,
+        }
+
+        print(
+            json.dumps(
+                bm25_dense_summary,
+                indent=2,
+            )
+        )
+
+        # =================================================
         # MULTI-HOP
         # =================================================
 
@@ -784,6 +801,10 @@ def main(
         "multi_hop_queries": len(multi_hop_queries),
         "top_k": TOP_K,
         "rrf_k": RRF_K,
+        "rrf_variants": {
+            "bm25_dense_rrf": ["bm25", "dense"],
+            "hybrid_rrf": ["bm25", "dense", "graph"],
+        },
         "rrf_implementation": "app.retrieval.rrf_fusion.RRFFusion",
     }
 
@@ -825,6 +846,7 @@ def main(
         "bm25",
         "dense",
         "graph",
+        "bm25_dense_rrf",
         "hybrid_rrf",
     ]:
 
